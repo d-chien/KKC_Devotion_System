@@ -279,7 +279,7 @@ async def get_categories(admin: dict = Depends(deps.get_current_admin)):
     return [{"id": c.id, **c.to_dict()} for c in cats]
 
 @router.post("/categories")
-async def create_category(cat: Category):
+async def create_category(cat: Category, admin: dict = Depends(deps.get_current_admin)):
     db = get_db()
     if cat.id:
         # Check if exists to prevent overwrite? Spec doesn't strictly say, but usually good practice.
@@ -307,7 +307,7 @@ async def create_category(cat: Category):
 
 # --- Users Mgmt ---
 @router.delete("/categories/{cat_id}")
-async def delete_category(cat_id: str):
+async def delete_category(cat_id: str, admin: dict = Depends(deps.get_current_admin)):
     db = get_db()
     # Ideally check usages in Devotions first, but for MVP soft delete or direct delete.
     db.collection('Categories').document(cat_id).delete()
@@ -367,7 +367,7 @@ async def get_members_list(admin: dict = Depends(deps.get_current_admin)):
     return result
 
 @router.get("/members/{member_id}")
-async def get_member_detail(member_id: str):
+async def get_member_detail(member_id: str, admin: dict = Depends(deps.get_current_admin)):
     db = get_db()
     doc = db.collection('Members').document(member_id).get()
     if not doc.exists:
@@ -390,7 +390,7 @@ async def get_member_detail(member_id: str):
     return data
 
 @router.put("/members/{member_id}")
-async def update_member(member_id: str, update_data: UserUpdate):
+async def update_member(member_id: str, update_data: UserUpdate, admin: dict = Depends(deps.get_current_admin)):
     # Using UserUpdate schema for convenience, though fields might conceptually differ
     db = get_db()
     member_ref = db.collection('Members').document(member_id)
