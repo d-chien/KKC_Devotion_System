@@ -3,10 +3,12 @@ from backend.api import deps
 from backend.core.database import get_db
 import pandas as pd
 import io
-from datetime import datetime
+from datetime import date, datetime
+from typing import Optional
 from backend.schemas import Category, UserUpdate
 from backend.core.logger import logger
 from backend.core.audit import record_audit_log
+from backend.core.reports import build_dashboard, today_in_taipei
 
 router = APIRouter()
 
@@ -23,39 +25,33 @@ def mask_name(name: str) -> str:
 
 # --- Dashboard Stats ---
 @router.get("/dashboard")
-async def get_admin_dashboard_stats(admin: dict = Depends(deps.get_current_admin)):
+async def get_admin_dashboard_stats(
+    year: Optional[int] = None,
+    week_of: Optional[date] = None,
+    admin: dict = Depends(deps.get_current_admin),
+):
     db = get_db()
-    
-    # 1. Devotion Stats
-    devotions = db.collection('Devotions').select(['Amount', 'CategoryName', 'CategoryId']).stream()
-    
-    total_amount = 0
-    count = 0
-    cat_dist = {}
-    
-    for d in devotions:
-        data = d.to_dict()
-        amt = data.get('Amount', 0)
-        cat = data.get('CategoryName') or data.get('CategoryId') or 'Unknown'
-        
-        total_amount += amt
-        count += 1
-        cat_dist[cat] = cat_dist.get(cat, 0) + amt
-        
+    today = today_in_taipei()
+
+    # 1. Devotion Stats (year: None = this year, 0 = all years)
+    devotions = db.collection('Devotions').select(
+        ['Amount', 'CategoryName', 'CategoryId', 'DevotionDate']).stream()
+    stats = build_dashboard(
+        (d.to_dict() for d in devotions),
+        today.year if year is None else year,
+        week_of or today,
+    )
+
     # 2. Pending Approvals count
     pending_count = 0
     pending_users = db.collection('Users').where('IsApproved', '==', False).where('MemberId', '!=', None).stream()
     for _ in pending_users:
         pending_count += 1
         
-    logger.debug(f"Admin dashboard loaded: {count} items, {pending_count} pending approvals")
-    
-    return {
-        "total_amount_all": total_amount,
-        "total_count": count,
-        "category_distribution": cat_dist,
-        "pending_approvals_count": pending_count
-    }
+    logger.debug(f"Admin dashboard loaded: {stats['total_count']} items, {pending_count} pending approvals")
+
+    stats["pending_approvals_count"] = pending_count
+    return stats
 
 # --- Upload ---
 @router.post("/upload/devotions")
@@ -279,7 +275,7 @@ async def get_categories(admin: dict = Depends(deps.get_current_admin)):
     return [{"id": c.id, **c.to_dict()} for c in cats]
 
 @router.post("/categories")
-async def create_category(cat: Category):
+async def create_category(cat: Category, admin: dict = Depends(deps.get_current_admin)):
     db = get_db()
     if cat.id:
         # Check if exists to prevent overwrite? Spec doesn't strictly say, but usually good practice.
@@ -307,7 +303,7 @@ async def create_category(cat: Category):
 
 # --- Users Mgmt ---
 @router.delete("/categories/{cat_id}")
-async def delete_category(cat_id: str):
+async def delete_category(cat_id: str, admin: dict = Depends(deps.get_current_admin)):
     db = get_db()
     # Ideally check usages in Devotions first, but for MVP soft delete or direct delete.
     db.collection('Categories').document(cat_id).delete()
@@ -367,7 +363,7 @@ async def get_members_list(admin: dict = Depends(deps.get_current_admin)):
     return result
 
 @router.get("/members/{member_id}")
-async def get_member_detail(member_id: str):
+async def get_member_detail(member_id: str, admin: dict = Depends(deps.get_current_admin)):
     db = get_db()
     doc = db.collection('Members').document(member_id).get()
     if not doc.exists:
@@ -390,7 +386,7 @@ async def get_member_detail(member_id: str):
     return data
 
 @router.put("/members/{member_id}")
-async def update_member(member_id: str, update_data: UserUpdate):
+async def update_member(member_id: str, update_data: UserUpdate, admin: dict = Depends(deps.get_current_admin)):
     # Using UserUpdate schema for convenience, though fields might conceptually differ
     db = get_db()
     member_ref = db.collection('Members').document(member_id)

@@ -31,13 +31,20 @@ jobs:
 
       - name: Deploy to Cloud Run
         # This builds the source (Dockerfile) and deploys it
+        env:
+          # Optional. ADMIN_PASSWORD must be a bcrypt hash, not the plain password.
+          ADMIN_USERNAME: ${{ secrets.ADMIN_USERNAME }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
         run: |
+          ENV_VARS="LINE_CHANNEL_ID=${{ secrets.LINE_CHANNEL_ID }},LINE_CHANNEL_SECRET=${{ secrets.LINE_CHANNEL_SECRET }},SECRET_KEY=${{ secrets.SECRET_KEY }},FRONTEND_URL=https://${{ secrets.GCP_PROJECT_ID }}.web.app"
+          if [ -n "$ADMIN_USERNAME" ]; then ENV_VARS="$ENV_VARS,ADMIN_USERNAME=$ADMIN_USERNAME"; fi
+          if [ -n "$ADMIN_PASSWORD" ]; then ENV_VARS="$ENV_VARS,ADMIN_PASSWORD=$ADMIN_PASSWORD"; fi
           gcloud run deploy ${{ env.SERVICE_NAME }} \
             --source . \
             --region ${{ env.REGION }} \
             --project ${{ env.PROJECT_ID }} \
             --allow-unauthenticated \
-            --set-env-vars "LINE_CHANNEL_ID=${{ secrets.LINE_CHANNEL_ID }},LINE_CHANNEL_SECRET=${{ secrets.LINE_CHANNEL_SECRET }},SECRET_KEY=${{ secrets.SECRET_KEY }},FRONTEND_URL=https://${{ secrets.GCP_PROJECT_ID }}.web.app"
+            --set-env-vars "$ENV_VARS"
 
   # 2. Deploy Frontend to Firebase Hosting
   deploy-frontend:
