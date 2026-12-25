@@ -1,0 +1,89 @@
+/* Christmas + New Year theme. Every rule is scoped to body.holiday. */
+body.holiday {
+    --pine: #12382c;
+    --cranberry: #9f1d35;
+    --gold: #d4a017;
+    --ivory: #fffaf0;
+    background: linear-gradient(180deg, #0b1a2b 0%, #12382c 100%) fixed;
+}
+
+/* Cards */
+body.holiday .bg-white { background-color: var(--ivory); }
+body.holiday .shadow:not(button),
+body.holiday .shadow-lg,
+body.holiday .shadow-xl { border-top: 3px solid var(--gold); }
+
+/* Top bars */
+body.holiday nav.sticky,
+body.holiday header.bg-white {
+    background: var(--cranberry);
+    border-top: 0;
+    border-bottom: 3px solid var(--gold);
+}
+body.holiday nav.sticky :is(span, div, button),
+body.holiday header :is(h1, p, span, button) { color: var(--ivory); }
+body.holiday nav.sticky img,
+body.holiday header img { background: var(--ivory); border-radius: 9999px; padding: 2px; }
+
+/* Accents */
+body.holiday .text-indigo-600,
+body.holiday .text-indigo-700 { color: var(--cranberry); }
+body.holiday .bg-indigo-600 { background-color: var(--cranberry); }
+body.holiday .bg-indigo-600:hover { background-color: #7d1529; }
+body.holiday .bg-indigo-50,
+body.holiday .bg-indigo-50\/30 { background-color: #f6ead0; }
+body.holiday .hover\:bg-indigo-100:hover { background-color: #efdcae; }
+
+.holiday-banner {
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--gold, #d4a017);
+    border-radius: 1rem;
+    background: linear-gradient(90deg, #12382c, #9f1d35);
+    color: #ffe9a8;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-align: center;
+}
+#login-view .holiday-banner { margin-bottom: 1.5rem; }
+
+/* Snow and fireworks sit behind the content */
+.holiday-sky {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: -1;
+}
+body.holiday { position: relative; isolation: isolate; }
+.holiday-sky .snow {
+    position: absolute;
+    top: -10px;
+    border-radius: 50%;
+    background: #fff;
+    opacity: 0.7;
+    animation: snowfall linear infinite;
+}
+.holiday-sky .firework {
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    box-shadow: 0 -38px #ffd76a, 27px -27px #ff7a8a, 38px 0 #ffd76a, 27px 27px #9fe3c0,
+        0 38px #ffd76a, -27px 27px #ff7a8a, -38px 0 #ffd76a, -27px -27px #9fe3c0;
+    animation: burst 4s ease-out infinite both;
+}
+@keyframes snowfall {
+    to { transform: translate(30px, 105vh); }
+}
+@keyframes burst {
+    0% { transform: scale(0.1); opacity: 0; }
+    20% { opacity: 1; }
+    60%, 100% { transform: scale(1.4); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .holiday-sky { display: none; }
+}
+@media print {
+    .holiday-sky, .holiday-banner { display: none; }
+    body.holiday { background: #fff; }
+}

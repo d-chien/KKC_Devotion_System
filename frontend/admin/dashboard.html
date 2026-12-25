@@ -14,6 +14,8 @@
             font-family: 'Inter', sans-serif;
         }
     </style>
+    <link rel="stylesheet" href="/css/holiday.css">
+    <script src="/js/holiday.js"></script>
 </head>
 
 <body class="bg-gray-100 min-h-screen">
@@ -63,22 +65,52 @@
 
                 <!-- Tab: Dashboard -->
                 <div id="tab-dashboard" class="tab-content">
-                    <h2 class="text-2xl font-bold mb-6">全教會奉獻概況</h2>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                    <h2 class="text-2xl font-bold mb-4">全教會奉獻概況</h2>
+                    <div class="flex flex-wrap items-center gap-3 mb-6">
+                        <div class="inline-flex rounded-lg bg-gray-100 p-1">
+                            <button id="view-total" onclick="setView('total')"
+                                class="px-4 py-1.5 rounded-md text-sm font-medium">累積</button>
+                            <button id="view-week" onclick="setView('week')"
+                                class="px-4 py-1.5 rounded-md text-sm font-medium">當週</button>
+                        </div>
+                        <select id="dash-year" onchange="changeYear(this.value)"
+                            class="border rounded-md px-3 py-1.5 text-sm"></select>
+                        <div id="week-nav" class="hidden items-center gap-2 text-sm">
+                            <button onclick="shiftWeek(-7)" class="px-2 py-1 border rounded">‹ 上週</button>
+                            <span id="week-range" class="font-medium"></span>
+                            <button onclick="shiftWeek(7)" class="px-2 py-1 border rounded">下週 ›</button>
+                            <button onclick="showWeek(null)" class="px-2 py-1 text-indigo-600">回本週</button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-4">
                         <div class="bg-gray-50 p-4 rounded-lg">
-                            <div class="text-sm text-gray-500">總金額</div>
+                            <div class="text-sm text-gray-500" id="dash-amount-label">總金額</div>
                             <div class="text-2xl font-bold mt-1" id="dash-total-amount">Loading...</div>
+                            <div class="text-xs text-gray-500 mt-1" id="dash-compare"></div>
                         </div>
                         <div class="bg-gray-50 p-4 rounded-lg">
-                            <div class="text-sm text-gray-500">總筆數</div>
+                            <div class="text-sm text-gray-500">筆數</div>
                             <div class="text-2xl font-bold mt-1" id="dash-total-count">Loading...</div>
                         </div>
                     </div>
-                    <!-- Chart -->
-                    <div class="bg-white p-4 rounded-lg shadow mb-8">
-                        <h3 class="text-lg font-semibold mb-4">奉獻類別統計</h3>
-                        <div class="h-64">
-                            <canvas id="categoryChart"></canvas>
+                    <div id="week-empty"
+                        class="hidden mb-4 p-3 rounded-lg bg-yellow-50 text-sm text-yellow-800">
+                        這一週還沒有上傳資料。
+                        <button id="week-latest" class="underline font-medium"></button>
+                    </div>
+                    <!-- Charts -->
+                    <div class="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-8">
+                        <div class="bg-white p-4 rounded-lg shadow">
+                            <h3 class="text-lg font-semibold mb-4">奉獻類別統計</h3>
+                            <div class="h-64">
+                                <canvas id="categoryChart"></canvas>
+                            </div>
+                        </div>
+                        <div class="bg-white p-4 rounded-lg shadow">
+                            <h3 class="text-lg font-semibold mb-4" id="trend-title">累積走勢</h3>
+                            <div class="h-64">
+                                <canvas id="trendChart"></canvas>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -287,62 +319,142 @@
 
         // --- Dashboard Data ---
         let categoryChart = null;
+        let trendChart = null;
+        let dashData = null;
+        const dashState = { view: 'total', year: null, weekOf: null };
+
+        const money = (n) => `NT$ ${n.toLocaleString()}`;
+        const palette = () => window.holidayTheme?.active
+            ? window.holidayTheme.palette
+            : ['#4F46E5', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899'];
+
         async function loadDashboard() {
+            const params = new URLSearchParams();
+            if (dashState.year !== null) params.set('year', dashState.year);
+            if (dashState.weekOf) params.set('week_of', dashState.weekOf);
             try {
-                const res = await fetch('/api/admin/dashboard', { credentials: 'include' });
+                const res = await fetch(`/api/admin/dashboard?${params}`, { credentials: 'include' });
                 if (!res.ok) throw new Error("Failed to load dashboard");
-                const data = await res.json();
+                dashData = await res.json();
+                dashState.year = dashData.year;
 
-                document.getElementById('dash-total-amount').textContent = `NT$ ${data.total_amount_all.toLocaleString()}`;
-                document.getElementById('dash-total-count').textContent = `${data.total_count || 0} 筆`;
-
-                renderChart(data.category_distribution);
+                renderDashboard();
 
                 // Update Badge
                 const badge = document.getElementById('badge-pending');
-                if (data.pending_approvals_count > 0) {
-                    badge.textContent = data.pending_approvals_count;
+                if (dashData.pending_approvals_count > 0) {
+                    badge.textContent = dashData.pending_approvals_count;
                     badge.classList.remove('hidden');
 
                     // Optional: Show alert if just logged in (sessionStorage to prevent repeat)
                     if (!sessionStorage.getItem('notified_pending')) {
-                        if (confirm(`尚有 ${data.pending_approvals_count} 筆會員綁定申請待審核，是否立即前往處理？`)) {
+                        sessionStorage.setItem('notified_pending', 'true');
+                        if (confirm(`尚有 ${dashData.pending_approvals_count} 筆會員綁定申請待審核，是否立即前往處理？`)) {
                             switchTab('users');
                         }
-                        sessionStorage.setItem('notified_pending', 'true');
                     }
                 } else {
                     badge.classList.add('hidden');
                 }
 
             } catch (e) {
-                console.error(e);
+                logger.error("loadDashboard error", e);
                 document.getElementById('dash-total-amount').textContent = "Error";
             }
         }
 
-        function renderChart(distribution) {
-            const ctx = document.getElementById('categoryChart').getContext('2d');
-            const labels = Object.keys(distribution);
-            const values = Object.values(distribution);
+        function setView(view) {
+            dashState.view = view;
+            renderDashboard();
+        }
 
+        function changeYear(year) {
+            dashState.year = Number(year);
+            loadDashboard();
+        }
+
+        function showWeek(weekOf) {
+            dashState.weekOf = weekOf;
+            loadDashboard();
+        }
+
+        function shiftWeek(days) {
+            const d = new Date(`${dashData.week.start}T00:00:00Z`);
+            d.setUTCDate(d.getUTCDate() + days);
+            showWeek(d.toISOString().slice(0, 10));
+        }
+
+        function renderDashboard() {
+            if (!dashData) return;
+            const isWeek = dashState.view === 'week';
+            const week = dashData.week;
+            const stats = isWeek ? week : {
+                total_amount: dashData.total_amount_all,
+                total_count: dashData.total_count,
+                category_distribution: dashData.category_distribution
+            };
+
+            ['total', 'week'].forEach(v => {
+                const btn = document.getElementById(`view-${v}`);
+                btn.classList.toggle('bg-white', v === dashState.view);
+                btn.classList.toggle('shadow', v === dashState.view);
+            });
+
+            const select = document.getElementById('dash-year');
+            select.innerHTML = dashData.years.map(y => `<option value="${y}">${y} 年度</option>`).join('')
+                + '<option value="0">全部年度</option>';
+            select.value = dashData.year;
+            select.classList.toggle('hidden', isWeek);
+            document.getElementById('week-nav').classList.toggle('hidden', !isWeek);
+            document.getElementById('week-nav').classList.toggle('flex', isWeek);
+            document.getElementById('week-range').textContent = `${week.start} ～ ${week.end}`;
+
+            const scope = dashData.year ? `${dashData.year} 年度` : '全部年度';
+            document.getElementById('dash-amount-label').textContent = isWeek ? '當週金額（週日～週六）' : `${scope}累積金額`;
+            document.getElementById('dash-total-amount').textContent = money(stats.total_amount);
+            document.getElementById('dash-total-count').textContent = `${stats.total_count} 筆`;
+
+            const diff = week.total_amount - week.previous_total_amount;
+            document.getElementById('dash-compare').textContent = isWeek
+                ? `較前一週 ${diff >= 0 ? '+' : '−'}${money(Math.abs(diff))}` : '';
+
+            const empty = isWeek && week.total_count === 0 && dashData.latest_date;
+            document.getElementById('week-empty').classList.toggle('hidden', !empty);
+            if (empty) {
+                const latest = document.getElementById('week-latest');
+                latest.textContent = `查看最近有資料的一週（${dashData.latest_date}）`;
+                latest.onclick = () => showWeek(dashData.latest_date);
+            }
+
+            renderCharts(stats.category_distribution, isWeek);
+        }
+
+        function renderCharts(distribution, isWeek) {
             if (categoryChart) categoryChart.destroy();
+            if (trendChart) trendChart.destroy();
 
-            categoryChart = new Chart(ctx, {
+            categoryChart = new Chart(document.getElementById('categoryChart'), {
                 type: 'doughnut',
                 data: {
-                    labels: labels,
-                    datasets: [{
-                        data: values,
-                        backgroundColor: [
-                            '#4F46E5', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6'
-                        ]
-                    }]
+                    labels: Object.keys(distribution),
+                    datasets: [{ data: Object.values(distribution), backgroundColor: palette() }]
                 },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false
-                }
+                options: { responsive: true, maintainAspectRatio: false }
+            });
+
+            document.getElementById('trend-title').textContent = isWeek ? '當週每日金額' : '累積走勢';
+            const labels = isWeek ? ['日', '一', '二', '三', '四', '五', '六'] : dashData.monthly.map(m => m.month);
+            const datasets = isWeek
+                ? [{ label: '每日金額', data: dashData.week.daily, backgroundColor: palette()[0] }]
+                : [
+                    { type: 'line', label: '累積金額', data: dashData.monthly.map(m => m.cumulative), borderColor: palette()[1], backgroundColor: palette()[1] },
+                    { label: '當月金額', data: dashData.monthly.map(m => m.amount), backgroundColor: palette()[0] }
+                ];
+
+            trendChart = new Chart(document.getElementById('trendChart'), {
+                type: 'bar',
+                data: { labels, datasets },
+                options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
             });
         }
 

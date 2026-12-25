@@ -122,5 +122,24 @@ class TestBackend(unittest.TestCase):
         self.assertEqual(data["total_count"], 1)
         self.assertEqual(data["category_distribution"]["Tithe"], 1000)
 
+    def test_dashboard_report_year_and_week(self):
+        from datetime import date, datetime
+        from backend.core.reports import build_dashboard
+        records = [
+            {"DevotionDate": datetime(2025, 12, 28), "Amount": 100, "CategoryName": "A"},
+            {"DevotionDate": datetime(2025, 12, 31), "Amount": 200, "CategoryName": "A"},
+            {"DevotionDate": datetime(2026, 1, 3), "Amount": 300, "CategoryName": "B"},
+            {"DevotionDate": datetime(2026, 1, 4), "Amount": 400, "CategoryName": "B"},
+        ]
+        data = build_dashboard(records, 2026, date(2026, 1, 1))
+        # Cumulative view follows the calendar year
+        self.assertEqual(data["total_amount_all"], 700)
+        # The week (Sun 12/28 - Sat 1/3) may cross years
+        self.assertEqual((data["week"]["start"], data["week"]["end"]), ("2025-12-28", "2026-01-03"))
+        self.assertEqual(data["week"]["total_amount"], 600)
+        self.assertEqual(data["week"]["daily"], [100, 0, 0, 200, 0, 0, 300])
+        self.assertEqual(build_dashboard(records, 0, date(2026, 1, 4))["total_amount_all"], 1000)
+        self.assertEqual(build_dashboard(records, 0, date(2026, 1, 4))["week"]["previous_total_amount"], 600)
+
 if __name__ == "__main__":
     unittest.main()
