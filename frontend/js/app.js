@@ -12,6 +12,8 @@ const logger = {
 let userData = null;
 let dashboardData = null;
 let showAmount = false;
+let selectedYear = null; // 0 = all years
+const charts = {};
 
 document.addEventListener('DOMContentLoaded', async () => {
     await checkAuth();
@@ -151,18 +153,53 @@ async function loadDashboard() {
     }
 }
 
+const yearOf = (d) => new Date(d.DevotionDate).getFullYear();
+
+function availableYears() {
+    return [...new Set(dashboardData.recent_devotions.map(yearOf))].sort((a, b) => b - a);
+}
+
+function defaultYear(years) {
+    const now = new Date();
+    // Tax is filed around May, so Jan-May opens on the previous year
+    const preferred = now.getMonth() <= 4 ? now.getFullYear() - 1 : now.getFullYear();
+    return years.includes(preferred) ? preferred : (years[0] ?? 0);
+}
+
+function selectedDevotions() {
+    return dashboardData.recent_devotions.filter(d => !selectedYear || yearOf(d) === selectedYear);
+}
+
+function changeYear(year) {
+    selectedYear = Number(year);
+    renderDashboard();
+}
+
 function renderDashboard() {
+    const years = availableYears();
+    if (selectedYear === null) selectedYear = defaultYear(years);
+
+    const select = document.getElementById('year-select');
+    select.innerHTML = years.map(y => `<option value="${y}">${y} 年度</option>`).join('')
+        + '<option value="0">全部年度</option>';
+    select.value = selectedYear;
+
+    const devotions = selectedDevotions();
+    const scope = selectedYear ? `${selectedYear} 年度` : '總';
+
     // Amounts
     const amtEl = document.getElementById('total-amount');
-    amtEl.dataset.value = dashboardData.total_amount.toLocaleString();
+    amtEl.dataset.value = devotions.reduce((sum, d) => sum + d.Amount, 0).toLocaleString();
     amtEl.textContent = showAmount ? amtEl.dataset.value : '****';
 
-    document.getElementById('total-count').textContent = dashboardData.total_count;
+    document.getElementById('total-amount-label').textContent = `${scope}奉獻金額`;
+    document.getElementById('total-count-label').textContent = `${scope}奉獻次數`;
+    document.getElementById('total-count').textContent = devotions.length;
 
     // List grouping by month
     const listEl = document.getElementById('devotion-list');
     const groups = {};
-    dashboardData.recent_devotions.forEach(d => {
+    devotions.forEach(d => {
         const date = new Date(d.DevotionDate);
         const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
         if (!groups[monthKey]) {
@@ -233,20 +270,28 @@ function toggleAmount() {
 }
 
 function renderCharts() {
+    const devotions = selectedDevotions();
+    Object.values(charts).forEach(c => c.destroy());
+
     // Donut
     const ctxDonut = document.getElementById('categoryChart').getContext('2d');
-    const catLabels = Object.keys(dashboardData.category_distribution);
-    const catValues = Object.values(dashboardData.category_distribution);
+    const distribution = {};
+    devotions.forEach(d => {
+        const name = d.CategoryName || d.CategoryId;
+        distribution[name] = (distribution[name] || 0) + d.Amount;
+    });
+    const catLabels = Object.keys(distribution);
+    const catValues = Object.values(distribution);
 
-    new Chart(ctxDonut, {
+    charts.category = new Chart(ctxDonut, {
         type: 'doughnut',
         data: {
             labels: catLabels,
             datasets: [{
                 data: catValues,
-                backgroundColor: [
-                    '#4F46E5', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899'
-                ]
+                backgroundColor: window.holidayTheme?.active
+                    ? window.holidayTheme.palette
+                    : ['#4F46E5', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899']
             }]
         },
         options: {
@@ -278,7 +323,7 @@ function renderCharts() {
 
     // Group by Date
     const dateMap = {};
-    dashboardData.recent_devotions.forEach(d => {
+    devotions.forEach(d => {
         const date = new Date(d.DevotionDate).toLocaleDateString();
         dateMap[date] = (dateMap[date] || 0) + d.Amount;
     });
@@ -289,14 +334,14 @@ function renderCharts() {
     });
 
     const ctxBar = document.getElementById('historyChart').getContext('2d');
-    new Chart(ctxBar, {
+    charts.history = new Chart(ctxBar, {
         type: 'bar',
         data: {
             labels: sortedDates,
             datasets: [{
                 label: '每日奉獻',
                 data: sortedDates.map(d => dateMap[d]),
-                backgroundColor: '#6366F1'
+                backgroundColor: window.holidayTheme?.active ? window.holidayTheme.palette[0] : '#6366F1'
             }]
         },
         options: {

@@ -14,6 +14,8 @@
             font-family: 'Inter', sans-serif;
         }
     </style>
+    <link rel="stylesheet" href="/css/holiday.css">
+    <script src="/js/holiday.js"></script>
 </head>
 
 <body class="bg-gray-50 text-gray-800 min-h-screen">
@@ -62,11 +64,19 @@
         </nav>
 
         <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+            <!-- Year -->
+            <div class="bg-white shadow rounded-2xl p-4 flex flex-wrap items-center gap-3">
+                <label for="year-select" class="text-sm font-medium text-gray-700">奉獻年度</label>
+                <select id="year-select" onchange="changeYear(this.value)"
+                    class="border rounded-md px-3 py-1.5 text-sm"></select>
+                <span class="text-xs text-gray-500">報稅請選擇所得年度（每年 1/1～12/31）。此頁僅供查詢，不是捐款收據。</span>
+            </div>
+
             <!-- Stats -->
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <!-- Total Amount -->
                 <div class="bg-white overflow-hidden shadow rounded-2xl p-6 relative">
-                    <dt class="text-sm font-medium text-gray-500 truncate">總奉獻金額</dt>
+                    <dt class="text-sm font-medium text-gray-500 truncate" id="total-amount-label">總奉獻金額</dt>
                     <dd class="mt-1 text-3xl font-semibold text-gray-900 flex items-center">
                         <span id="total-amount">****</span>
                         <button onclick="toggleAmount()"
@@ -83,7 +93,7 @@
                 </div>
                 <!-- Count -->
                 <div class="bg-white overflow-hidden shadow rounded-2xl p-6">
-                    <dt class="text-sm font-medium text-gray-500 truncate">總奉獻次數</dt>
+                    <dt class="text-sm font-medium text-gray-500 truncate" id="total-count-label">總奉獻次數</dt>
                     <dd class="mt-1 text-3xl font-semibold text-gray-900" id="total-count">-</dd>
                 </div>
             </div>
